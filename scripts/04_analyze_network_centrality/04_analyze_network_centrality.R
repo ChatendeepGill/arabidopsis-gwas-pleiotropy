@@ -237,3 +237,21 @@ write_csv(
   correlation_results,
   out_correlations_file
 )
+
+# Trait richness versus co-expression network degree.
+cor_richness_degree <- cor.test(
+  merged$trait_richness,
+  merged$node_degree,
+  method = "spearman"
+)
+
+cor_richness_degree
+
+# Mean effect size per trait versus co-expression network degree.
+cor_mean_effect_degree <- cor.test(
+  merged$mean_of_means,
+  merged$node_degree,
+  method = "spearman"
+)
+
+cor_mean_effect_degree
