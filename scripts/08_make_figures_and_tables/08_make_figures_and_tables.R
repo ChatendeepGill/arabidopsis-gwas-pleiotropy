@@ -84,20 +84,20 @@ table_file <- file.path(
   "Table_1_top_pleiotropic_genes.csv"
 )
 
-# Manuscript Figure 2.
+# Manuscript Figure 2
 figure_2_pdf_file <- file.path(
-  "figures",
+  figures_dir,
   "Figure_2.pdf"
 )
 
 figure_2_jpg_file <- file.path(
-  "figures",
+  figures_dir,
   "Figure_2.jpg"
 )
 
-# Manuscript Table 2.
+# Manuscript Table 2
 table_2_file <- file.path(
-  "results",
+  results_dir,
   "Table_2_pleiotropy_and_detectability.csv"
 )
 
