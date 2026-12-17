@@ -1,4 +1,6 @@
 # Load packages
+library(Biostrings)
+library(broom)
 library(dplyr)
 library(ggplot2)
 library(patchwork)
@@ -28,6 +30,26 @@ network_file <- file.path(
   "results",
   "merged_hill_coexp.csv"
 )
+
+# Gene-level co-expression network statistics.
+coexpression_file <- file.path(
+  "data",
+  "external",
+  "coexpression",
+  "arabidopsis_coexpression_metrics.rds"
+)
+
+# Gene-level tissue-specificity estimates.
+tau_file <- file.path(
+  "data",
+  "external",
+  "tissue_specificity",
+  "arabidopsis_tissue_specificity_tau.rds"
+)
+
+# TAIR10 protein FASTA used to define the background gene set.
+# IMPORTANT: This file is not included in the repository. Update the path below to its location on your computer.
+protein_file <- "/path/to/Arabidopsis_thaliana.TAIR10.pep.all.fa"
 
 # Define outputs
 results_dir <- "results"
@@ -60,6 +82,23 @@ figure_jpg_file <- file.path(
 table_file <- file.path(
   results_dir,
   "Table_1_top_pleiotropic_genes.csv"
+)
+
+# Manuscript Figure 2.
+figure_2_pdf_file <- file.path(
+  "figures",
+  "Figure_2.pdf"
+)
+
+figure_2_jpg_file <- file.path(
+  "figures",
+  "Figure_2.jpg"
+)
+
+# Manuscript Table 2.
+table_2_file <- file.path(
+  "results",
+  "Table_2_pleiotropy_and_detectability.csv"
 )
 
 # Load data 
@@ -250,4 +289,422 @@ ggsave(
   height = 8.5,
   units = "in",
   dpi = 600
+)
+
+# Load additional data for Figure 2 and Table 2
+coexpression_data <- readRDS(
+  coexpression_file
+)
+
+tau_data <- readRDS(
+  tau_file
+)
+
+proteins <- readAAStringSet(
+  protein_file
+)
+
+# Standardize gene identifiers.
+clean_gene_id <- function(x) {
+  sub(
+    "\\.[0-9]+$",
+    "",
+    toupper(trimws(as.character(x)))
+  )
+}
+
+# Co-expression network data.
+coexpression_data <- coexpression_data %>%
+  transmute(
+    gene = clean_gene_id(TAIR_gene),
+    node_degree,
+    node_strength,
+    node_closeness,
+    node_betweenness
+  ) %>%
+  filter(
+    !is.na(gene),
+    gene != ""
+  ) %>%
+  distinct()
+
+# GWAS-derived pleiotropy data.
+gwas_data <- pleiotropy_metrics %>%
+  transmute(
+    gene = clean_gene_id(gene),
+    hill_q1
+  ) %>%
+  filter(
+    !is.na(gene),
+    gene != ""
+  ) %>%
+  distinct()
+
+# Tissue-specificity data.
+tau_data <- tau_data %>%
+  transmute(
+    gene = clean_gene_id(TAIR_gene),
+    tau_mean
+  ) %>%
+  filter(
+    !is.na(gene),
+    gene != ""
+  ) %>%
+  distinct()
+
+# Confirm that each dataset contains one row per gene.
+stopifnot(
+  !anyDuplicated(coexpression_data$gene),
+  !anyDuplicated(gwas_data$gene),
+  !anyDuplicated(tau_data$gene)
+)
+
+# Identify genes with at least one retained GWAS association.
+gwas_genes <- unique(
+  gwas_data$gene
+)
+
+
+# Prepare Figure 2 data
+# Retain genes represented in the tissue-specificity dataset and assign GWAS-hit status.
+tau_merged_clean <- tau_data %>%
+  mutate(
+    has_gwas_hit = gene %in% gwas_genes
+  ) %>%
+  filter(
+    !is.na(tau_mean)
+  )
+
+# Fit the binomial logistic regression used in 05_analyze_detectability.R.
+tau_model <- glm(
+  has_gwas_hit ~ tau_mean,
+  data = tau_merged_clean,
+  family = binomial(link = "logit")
+)
+
+# Create a sequence of tissue-specificity values across the observed range.
+tau_predictions <- data.frame(
+  tau_mean = seq(
+    min(tau_merged_clean$tau_mean),
+    max(tau_merged_clean$tau_mean),
+    length.out = 200
+  )
+)
+
+# Obtain model predictions and standard errors on the log-odds scale.
+predictions <- predict(
+  tau_model,
+  newdata = tau_predictions,
+  type = "link",
+  se.fit = TRUE
+)
+
+# Convert predictions to probabilities and calculate 95% confidence intervals.
+tau_predictions <- tau_predictions %>%
+  mutate(
+    predicted_probability = plogis(predictions$fit),
+    lower_ci = plogis(
+      predictions$fit - qnorm(0.975) * predictions$se.fit
+    ),
+    upper_ci = plogis(
+      predictions$fit + qnorm(0.975) * predictions$se.fit
+    )
+  )
+
+
+# Create Figure 2
+# Plot the relationship between tissue specificity and GWAS detectability.
+figure_2 <- ggplot(
+  tau_predictions,
+  aes(
+    x = tau_mean,
+    y = predicted_probability
+  )
+) +
+  geom_ribbon(
+    aes(
+      ymin = lower_ci,
+      ymax = upper_ci
+    ),
+    fill = "grey70",
+    alpha = 0.4
+  ) +
+  geom_line(
+    color = "black",
+    linewidth = 1
+  ) +
+  theme_classic() +
+  labs(
+    x = "Tissue specificity (\u03c4)",
+    y = "Predicted probability of a GWAS hit"
+  )
+
+
+# Save Figure 2
+# Save a PDF.
+ggsave(
+  filename = figure_2_pdf_file,
+  plot = figure_2,
+  width = 6,
+  height = 4.5,
+  units = "in"
+)
+
+# Save a high-resolution JPEG.
+ggsave(
+  filename = figure_2_jpg_file,
+  plot = figure_2,
+  device = ragg::agg_jpeg,
+  width = 6,
+  height = 4.5,
+  units = "in",
+  dpi = 600
+)
+
+
+# Prepare Table 2 data
+
+# Define the background gene set using the TAIR10 protein FASTA.
+protein_ids <- names(
+  proteins
+)
+
+# Retain the first identifier from each FASTA header.
+protein_ids <- sub(
+  "[[:space:]|].*$",
+  "",
+  protein_ids
+)
+
+# Remove transcript suffixes and duplicate gene identifiers.
+background_genes <- unique(
+  clean_gene_id(protein_ids)
+)
+
+# Retain valid Arabidopsis gene identifiers.
+background_genes <- background_genes[
+  grepl(
+    "^AT[1-5CM]G[0-9]{5}$",
+    background_genes
+  )
+]
+
+stopifnot(
+  length(background_genes) > 0
+)
+
+# Construct a gene-level background dataset and assign GWAS-hit status.
+background_data <- data.frame(
+  gene = background_genes
+) %>%
+  mutate(
+    has_gwas_hit = gene %in% gwas_genes
+  )
+
+# Retain TAIR10 background genes represented in the co-expression network.
+# Use a common set of genes with valid values for all four centrality metrics.
+centrality_detectability_clean <- background_data %>%
+  inner_join(
+    coexpression_data,
+    by = "gene"
+  ) %>%
+  filter(
+    is.finite(node_degree),
+    is.finite(node_strength),
+    is.finite(node_closeness),
+    is.finite(node_betweenness)
+  )
+
+
+# Fit binomial logistic regressions for co-expression network centrality.
+# Centrality metrics are standardized prior to logistic regression.
+
+# Degree versus GWAS detectability.
+model_degree <- glm(
+  has_gwas_hit ~ scale(node_degree),
+  data = centrality_detectability_clean,
+  family = binomial(link = "logit")
+)
+
+# Strength versus GWAS detectability.
+model_strength <- glm(
+  has_gwas_hit ~ scale(node_strength),
+  data = centrality_detectability_clean,
+  family = binomial(link = "logit")
+)
+
+# Closeness versus GWAS detectability.
+model_closeness <- glm(
+  has_gwas_hit ~ scale(node_closeness),
+  data = centrality_detectability_clean,
+  family = binomial(link = "logit")
+)
+
+# Betweenness versus GWAS detectability.
+model_betweenness <- glm(
+  has_gwas_hit ~ scale(node_betweenness),
+  data = centrality_detectability_clean,
+  family = binomial(link = "logit")
+)
+
+
+# Summarize logistic-regression results.
+extract_logistic <- function(fit, model_name, predictor) {
+
+  tidy(fit) %>%
+    filter(
+      term == predictor
+    ) %>%
+    mutate(
+      gene_characteristic = model_name,
+      n_detectability = nobs(fit)
+    ) %>%
+    select(
+      gene_characteristic,
+      n_detectability,
+      logistic_beta = estimate,
+      logistic_p = p.value
+    )
+}
+
+logistic_results <- bind_rows(
+
+  extract_logistic(
+    model_degree,
+    "Degree",
+    "scale(node_degree)"
+  ),
+
+  extract_logistic(
+    model_strength,
+    "Strength",
+    "scale(node_strength)"
+  ),
+
+  extract_logistic(
+    model_closeness,
+    "Closeness",
+    "scale(node_closeness)"
+  ),
+
+  extract_logistic(
+    model_betweenness,
+    "Betweenness",
+    "scale(node_betweenness)"
+  ),
+
+  extract_logistic(
+    tau_model,
+    "Tissue specificity",
+    "tau_mean"
+  )
+)
+
+
+# Calculate Spearman rank correlations between Hill q = 1 and co-expression network centrality.
+# Use the merged dataset generated by 04_analyze_network_centrality.R.
+
+get_coexpression_correlation <- function(
+    metric,
+    characteristic
+) {
+
+  test <- cor.test(
+    network_data$hill_q1,
+    network_data[[metric]],
+    method = "spearman"
+  )
+
+  data.frame(
+    gene_characteristic = characteristic,
+    n_pleiotropy = nrow(network_data),
+    spearman_rho = unname(test$estimate),
+    spearman_p = test$p.value
+  )
+}
+
+# Summarize the four co-expression network centrality correlations.
+coexpression_correlations <- bind_rows(
+
+  get_coexpression_correlation(
+    "node_degree",
+    "Degree"
+  ),
+
+  get_coexpression_correlation(
+    "node_strength",
+    "Strength"
+  ),
+
+  get_coexpression_correlation(
+    "node_closeness",
+    "Closeness"
+  ),
+
+  get_coexpression_correlation(
+    "node_betweenness",
+    "Betweenness"
+  )
+)
+
+
+# Calculate Spearman rank correlation between Hill q = 1 and tissue specificity.
+merged_tau_pleiotropy <- gwas_data %>%
+  inner_join(
+    tau_data,
+    by = "gene"
+  ) %>%
+  filter(
+    is.finite(tau_mean),
+    tau_mean >= 0,
+    tau_mean <= 1,
+    is.finite(hill_q1)
+  )
+
+cor_tau_pleiotropy <- cor.test(
+  merged_tau_pleiotropy$tau_mean,
+  merged_tau_pleiotropy$hill_q1,
+  method = "spearman",
+  exact = FALSE
+)
+
+tau_pleiotropy_results <- data.frame(
+  gene_characteristic = "Tissue specificity",
+  n_pleiotropy = nrow(merged_tau_pleiotropy),
+  spearman_rho = unname(cor_tau_pleiotropy$estimate),
+  spearman_p = cor_tau_pleiotropy$p.value
+)
+
+
+# Create Table 2
+# Combine co-expression network centrality and tissue-specificity correlations.
+pleiotropy_correlations <- bind_rows(
+  coexpression_correlations,
+  tau_pleiotropy_results
+)
+
+# Combine correlations with GWAS detectability logistic-regression results.
+table_2 <- pleiotropy_correlations %>%
+  inner_join(
+    logistic_results,
+    by = "gene_characteristic"
+  ) %>%
+  select(
+    gene_characteristic,
+    spearman_rho,
+    spearman_p,
+    logistic_beta,
+    logistic_p,
+    n_pleiotropy,
+    n_detectability
+  )
+
+# Display Table 2.
+table_2
+
+# Save Table 2.
+write.csv(
+  table_2,
+  table_2_file,
+  row.names = FALSE
 )
