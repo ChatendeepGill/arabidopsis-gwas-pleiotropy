@@ -21,6 +21,10 @@ Spearman rank correlations are calculated between Hill (q = 1) and:
 - co-expression network betweenness
 - tissue specificity (mean tau)
 
+Additional Spearman rank correlations are calculated between:
+- trait richness and co-expression network degree
+- mean effect size per trait and co-expression network degree
+
 **Notes:** 
 - Co-expression correlations include only genes represented in both the pleiotropy **and** co-expression datasets with complete network centrality estimates
 - Tissue-specificity correlation is calculated **independently** of co-expression network representation, using genes with valid Hill (q = 1) and mean tau estimates
