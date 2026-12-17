@@ -7,7 +7,7 @@ Construct a directed transcriptional regulatory network using the integrated gen
 
 **Main Outputs:**
 - `iGRN_centrality_with_harmonic.tsv`: Contains one row per gene represented in the regulatory network and its corresponding regulatory network centrality metrics.
-- `iGRN_correlations.tsv`: Contains Spearman rank correlation coefficients, sample sizes, unadjusted p-values, and Benjamini-Hochberg adjusted p-values for associations between Hill (q = 1) and regulatory network centrality.
+- `iGRN_correlations.tsv`: Contains Spearman rank correlation coefficients, sample sizes, and p-values for associations between Hill (q = 1) and regulatory network centrality.
 
 **Network Construction:**
 A directed regulatory network is constructed using predicted interactions between transcription factors and their target genes. Self-regulatory interactions are removed. If duplicated transcription factor-target gene pairs are present, the interaction with the highest predicted probability is retained.
@@ -41,4 +41,3 @@ GWAS-associated transcription factors only:
 - Predicted interaction probabilities represent confidence in regulatory interactions, rather than the magnitude of biological regulatory effects
 - Outgoing harmonic centrality is calculated using unweighted directed paths
 - Outgoing connectivity analyses are restricted to GWAS-associated transcription factors
-- Unadjusted p-values are reported in the manuscript
