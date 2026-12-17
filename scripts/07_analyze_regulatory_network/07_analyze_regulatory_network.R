@@ -13,6 +13,14 @@ hill_file <- file.path(
   "gene_pleiotropy_hill_metrics.csv"
 )
 
+# Gene-level co-expression network statistics.
+coexpression_file <- file.path(
+  "data",
+  "external",
+  "coexpression",
+  "arabidopsis_coexpression_metrics.rds"
+)
+
 # Define outputs
 # Gene-level regulatory network centrality metrics.
 out_regulatory_metrics <- file.path(
@@ -29,7 +37,8 @@ out_regulatory_correlations <- file.path(
 # Confirm that input files exist.
 stopifnot(
   file.exists(igrn_file),
-  file.exists(hill_file)
+  file.exists(hill_file),
+  file.exists(coexpression_file)
 )
 
 # Create the results directory if it does not already exist.
@@ -314,12 +323,13 @@ nrow(
 
 
 # Define Spearman correlation function
-# Calculate Spearman rank correlation between Hill q = 1 and a specified regulatory network centrality metric.
+# Calculate Spearman rank correlation between Hill q = 1 and a specified network centrality metric.
 
 get_spearman <- function(
     data,
     metric,
-    subset_label
+    subset_label,
+    network_label = "iGRN"
 ) {
 
   # Retain finite observations.
@@ -356,7 +366,7 @@ get_spearman <- function(
   # Return correlation results.
   data.table(
     gene_set = subset_label,
-    network = "iGRN",
+    network = network_label,
     metric = metric,
     n = length(x),
     rho = unname(test$estimate),
@@ -424,4 +434,81 @@ fwrite(
   regulatory_correlations,
   out_regulatory_correlations,
   sep = "\t"
+)
+
+
+# Compare regulatory and co-expression network centrality using a common set of genes
+
+# Import co-expression network data.
+coexpression_metrics <- as.data.table(
+  readRDS(
+    coexpression_file
+  )
+)
+
+# Confirm required columns exist.
+stopifnot(
+  all(
+    c("TAIR_gene", "node_degree") %in% names(coexpression_metrics)
+  )
+)
+
+# Confirm one observation per gene.
+stopifnot(
+  anyDuplicated(coexpression_metrics$TAIR_gene) == 0
+)
+
+# Standardize the gene identifier column name and retain co-expression network degree.
+coexpression_merge <- coexpression_metrics[
+  , .(
+    gene = TAIR_gene,
+    node_degree
+  )
+]
+
+# Merge GWAS-derived pleiotropy, regulatory network centrality, and co-expression network degree.
+# Retain GWAS-associated genes represented in both networks.
+gwas_both_networks <- merge(
+  gwas_regulatory,
+  coexpression_merge,
+  by = "gene"
+)
+
+# Retain genes with valid values for both centrality metrics and Hill q = 1.
+gwas_both_networks <- gwas_both_networks[
+  is.finite(hill_q1) &
+    is.finite(node_degree) &
+    is.finite(degree_in)
+]
+
+# Report the number of GWAS-associated genes represented in both networks.
+nrow(
+  gwas_both_networks
+)
+
+# Compare GWAS-derived pleiotropy with co-expression degree and regulatory in-degree using the same set of genes.
+matched_tests <- rbindlist(
+  list(
+
+    # Co-expression network degree.
+    get_spearman(
+      gwas_both_networks,
+      "node_degree",
+      "GWAS genes in both networks",
+      "Co-expression"
+    ),
+
+    # Regulatory network in-degree.
+    get_spearman(
+      gwas_both_networks,
+      "degree_in",
+      "GWAS genes in both networks",
+      "iGRN"
+    )
+  )
+)
+
+# Display matched-network correlation results.
+print(
+  matched_tests
 )
