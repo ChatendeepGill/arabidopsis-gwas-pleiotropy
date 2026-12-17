@@ -44,10 +44,31 @@ These data were used to test whether gene-expression breadth was associated with
 
 **Source:** Nocchi et al. (2024), using expression data from Papatheodorou et al. (2018)
 
+## Regulatory Network
+Transcriptional regulatory network data were obtained from the integrated gene regulatory network (iGRN) developed by De Clercq et al. (2021). The dataset contains predicted directed interactions between transcription factors and their target genes, with each interaction associated with a probability score representing confidence in the predicted regulatory relationship.
+
+These data were used to construct a directed regulatory network and calculate gene-level regulatory network centrality metrics, including:
+
+- in-degree and out-degree;
+
+- total degree;
+
+- in-strength and out-strength;
+
+- total-strength; and
+
+- normalized outgoing harmonic centrality.
+
+Regulatory network centrality metrics were matched to GWAS-derived gene-level pleiotropy estimates using TAIR10 gene identifiers. 
+
+The complete iGRN dataset is not redistributed in this repository and must be obtained separately. 
+
+**Source:** De Clercq et al. (2021)
+
 ## Protein-coding Gene Background
 A genome-wide background set of protein-coding genes was generated from the TAIR10 *Arabidopsis thaliana* protein annotation available through Ensembl Plants.
 
-Gene identifiers were extracted from all annotated protein-coding loci. Duplicate identifiers were removed before the resulting gene set was used as the genomic background for enrichment analyses. 
+Gene identifiers were extracted from all annotated protein-coding loci. Duplicate identifiers were removed before the resulting gene set was used as the genomic background for the BUSCO enrichment analysis and the logistic regression analyses examining GWAS detectability in relation to co-expression network centrality. 
 
 The complete TAIR10 protein annotation is not redistributed in this repository. It can be downloaded from Ensembl Plants.
 
